@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}咖啡廳記帳系統{% endblock %}</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+</head>
+<body class="bg-stone-50 text-stone-800 min-h-screen flex flex-col">
+  <nav class="bg-amber-950 text-amber-50 shadow-sm">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
+      <a href="/" class="flex items-center gap-2 font-bold text-lg tracking-wide">
+        <span>☕</span>
+        <span>咖啡廳記帳系統</span>
+      </a>
+      <div class="flex items-center gap-2 sm:gap-4 text-sm">
+        <a href="/"
+           class="px-3 py-1.5 rounded-lg transition {% if active_page == 'dashboard' %}bg-amber-800 text-white font-medium{% else %}text-amber-100 hover:bg-amber-900{% endif %}">
+          營運儀表板
+        </a>
+        <a href="/transactions{% if current_month %}?month={{ current_month }}{% endif %}"
+           class="px-3 py-1.5 rounded-lg transition {% if active_page == 'transactions' %}bg-amber-800 text-white font-medium{% else %}text-amber-100 hover:bg-amber-900{% endif %}">
+          帳務明細
+        </a>
+        <a href="/logout"
+           class="px-3 py-1.5 rounded-lg text-amber-200 hover:bg-amber-900 hover:text-white transition">
+          登出
+        </a>
+      </div>
+    </div>
+  </nav>
+
+  {% if is_ephemeral_db %}
+  <div class="bg-red-600 text-white text-sm py-2 px-4 text-center">
+    ⚠️ 警告：目前未設定 Vercel 環境變數 <code>DATABASE_URL</code>，資料僅暫存於暫存空間，隨時可能重置！請設定 Neon / Supabase PostgreSQL 連線字串。
+  </div>
+  {% endif %}
+
+  <main class="max-w-6xl w-full mx-auto px-4 py-6 flex-1">
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="text-center text-xs text-stone-400 py-4 border-t border-stone-200">
+    咖啡廳記帳系統 · Python FastAPI + Vercel
+  </footer>
+
+  <script>
+    const INCOME_CATEGORIES = {{ income_categories | tojson }};
+    const EXPENSE_CATEGORIES = {{ expense_categories | tojson }};
+
+    function updateCategoryOptions(typeSelectEl, categorySelectEl, selectedValue = null) {
+      const categories = typeSelectEl.value === "income" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
+      categorySelectEl.innerHTML = "";
+      categories.forEach((cat) => {
+        const opt = document.createElement("option");
+        opt.value = cat;
+        opt.textContent = cat;
+        if (selectedValue && selectedValue === cat) {
+          opt.selected = true;
+        }
+        categorySelectEl.appendChild(opt);
+      });
+    }
+  </script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

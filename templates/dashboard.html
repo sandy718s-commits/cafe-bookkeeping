@@ -1,0 +1,231 @@
+{% extends "base.html" %}
+{% block title %}營運儀表板 - 咖啡廳記帳系統{% endblock %}
+
+{% block content %}
+<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+  <div>
+    <h1 class="text-2xl font-bold text-stone-900">本月營運儀表板</h1>
+    <p class="text-sm text-stone-500">快速掌握咖啡廳營收、原物料成本與淨利</p>
+  </div>
+  <div class="flex flex-wrap items-center gap-2">
+    <form method="get" action="/" class="flex items-center gap-2">
+      <input type="month" name="month" value="{{ current_month }}"
+             onchange="this.form.submit()"
+             class="px-3 py-2 rounded-lg border border-stone-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-amber-700" />
+    </form>
+    <a href="/export/csv?month={{ current_month }}"
+       class="px-3.5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-medium transition">
+      匯出 CSV
+    </a>
+  </div>
+</div>
+
+<!-- KPI 統計卡片 -->
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+  <div class="bg-white p-5 rounded-xl border border-stone-200 shadow-sm">
+    <div class="text-xs font-medium text-stone-500">本月總營收</div>
+    <div class="text-2xl font-bold text-emerald-700 mt-1">NT$ {{ "{:,}".format(total_income) }}</div>
+  </div>
+  <div class="bg-white p-5 rounded-xl border border-stone-200 shadow-sm">
+    <div class="text-xs font-medium text-stone-500">本月總支出</div>
+    <div class="text-2xl font-bold text-rose-600 mt-1">NT$ {{ "{:,}".format(total_expense) }}</div>
+  </div>
+  <div class="bg-white p-5 rounded-xl border border-stone-200 shadow-sm">
+    <div class="text-xs font-medium text-stone-500">本月淨利</div>
+    <div class="text-2xl font-bold mt-1 {% if net_profit >= 0 %}text-amber-900{% else %}text-rose-700{% endif %}">
+      NT$ {{ "{:,}".format(net_profit) }}
+    </div>
+  </div>
+  <div class="bg-white p-5 rounded-xl border border-stone-200 shadow-sm">
+    <div class="text-xs font-medium text-stone-500">原物料成本佔比</div>
+    <div class="text-2xl font-bold text-stone-800 mt-1">{{ cogs_ratio }}%</div>
+    <div class="text-xs text-stone-400 mt-0.5">原物料＋耗材：NT$ {{ "{:,}".format(cogs_total) }}</div>
+  </div>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+  <!-- 快速記帳表單 -->
+  <div class="bg-white p-5 rounded-xl border border-stone-200 shadow-sm">
+    <h2 class="text-lg font-bold text-stone-900 mb-4">快速記一筆</h2>
+    <form method="post" action="/transactions" class="space-y-3">
+      <input type="hidden" name="redirect_to" value="/?month={{ current_month }}" />
+
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-medium text-stone-600 mb-1">日期</label>
+          <input type="date" name="tx_date" value="{{ today_str }}" required
+                 class="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-stone-600 mb-1">收支類型</label>
+          <select id="quick-type" name="tx_type"
+                  class="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm bg-white">
+            <option value="income">收入（營業額）</option>
+            <option value="expense">支出（成本/費用）</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-medium text-stone-600 mb-1">分類</label>
+          <select id="quick-category" name="category"
+                  class="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm bg-white">
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-stone-600 mb-1">收付款方式</label>
+          <select name="payment_method"
+                  class="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm bg-white">
+            {% for pm in payment_methods %}
+            <option value="{{ pm }}">{{ pm }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-xs font-medium text-stone-600 mb-1">金額（新台幣）</label>
+        <input type="number" name="amount" min="1" step="1" required placeholder="例如：8500"
+               class="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm" />
+      </div>
+
+      <div>
+        <label class="block text-xs font-medium text-stone-600 mb-1">備註（選填）</label>
+        <input type="text" name="note" maxlength="255" placeholder="例如：義式豆 5 磅 / 今日門市日結"
+               class="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm" />
+      </div>
+
+      <button type="submit"
+              class="w-full py-2.5 rounded-lg bg-amber-900 hover:bg-amber-950 text-white font-semibold text-sm transition cursor-pointer">
+        儲存紀錄
+      </button>
+    </form>
+  </div>
+
+  <!-- 每日收支趨勢圖 -->
+  <div class="bg-white p-5 rounded-xl border border-stone-200 shadow-sm lg:col-span-2 flex flex-col">
+    <h2 class="text-lg font-bold text-stone-900 mb-4">每日收支趨勢</h2>
+    <div class="relative flex-1 min-h-[260px]">
+      <canvas id="dailyChart"></canvas>
+    </div>
+  </div>
+</div>
+
+<!-- 支出佔比與近期紀錄 -->
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+  <div class="bg-white p-5 rounded-xl border border-stone-200 shadow-sm">
+    <h2 class="text-lg font-bold text-stone-900 mb-4">支出分類佔比</h2>
+    {% if category_labels %}
+    <div class="relative h-[240px]">
+      <canvas id="categoryChart"></canvas>
+    </div>
+    {% else %}
+    <div class="h-[240px] flex items-center justify-center text-sm text-stone-400">
+      本月尚無支出紀錄
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="bg-white p-5 rounded-xl border border-stone-200 shadow-sm lg:col-span-2">
+    <div class="flex items-center justify-between mb-4">
+      <h2 class="text-lg font-bold text-stone-900">近期帳務明細</h2>
+      <a href="/transactions?month={{ current_month }}" class="text-sm text-amber-800 hover:underline">
+        查看全部 ➔
+      </a>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm text-left">
+        <thead class="text-xs text-stone-500 border-b border-stone-200">
+          <tr>
+            <th class="py-2 pr-3">日期</th>
+            <th class="py-2 pr-3">分類</th>
+            <th class="py-2 pr-3">方式</th>
+            <th class="py-2 pr-3">備註</th>
+            <th class="py-2 text-right">金額</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-stone-100">
+          {% for r in recent_records %}
+          <tr>
+            <td class="py-2.5 pr-3 whitespace-nowrap text-stone-600">{{ r.tx_date }}</td>
+            <td class="py-2.5 pr-3 whitespace-nowrap">
+              <span class="px-2 py-0.5 rounded-full text-xs font-medium {% if r.tx_type == 'income' %}bg-emerald-50 text-emerald-700{% else %}bg-rose-50 text-rose-700{% endif %}">
+                {{ r.category }}
+              </span>
+            </td>
+            <td class="py-2.5 pr-3 whitespace-nowrap text-stone-500">{{ r.payment_method }}</td>
+            <td class="py-2.5 pr-3 text-stone-600 max-w-[180px] truncate">{{ r.note or "-" }}</td>
+            <td class="py-2.5 text-right font-semibold whitespace-nowrap {% if r.tx_type == 'income' %}text-emerald-700{% else %}text-rose-600{% endif %}">
+              {% if r.tx_type == 'income' %}+{% else %}-{% endif %}NT$ {{ "{:,}".format(r.amount) }}
+            </td>
+          </tr>
+          {% else %}
+          <tr>
+            <td colspan="5" class="py-8 text-center text-stone-400">本月還沒有記帳紀錄，從左側新增第一筆吧！</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const quickType = document.getElementById("quick-type");
+  const quickCat = document.getElementById("quick-category");
+  updateCategoryOptions(quickType, quickCat);
+  quickType.addEventListener("change", () => updateCategoryOptions(quickType, quickCat));
+
+  new Chart(document.getElementById("dailyChart"), {
+    type: "bar",
+    data: {
+      labels: {{ day_labels | tojson }},
+      datasets: [
+        {
+          label: "收入",
+          data: {{ daily_income | tojson }},
+          backgroundColor: "rgba(16, 185, 129, 0.75)",
+          borderRadius: 4,
+        },
+        {
+          label: "支出",
+          data: {{ daily_expense | tojson }},
+          backgroundColor: "rgba(244, 63, 94, 0.75)",
+          borderRadius: 4,
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      scales: {
+        y: { beginAtZero: true },
+      },
+    },
+  });
+
+  const catLabels = {{ category_labels | tojson }};
+  if (catLabels.length > 0) {
+    new Chart(document.getElementById("categoryChart"), {
+      type: "doughnut",
+      data: {
+        labels: catLabels,
+        datasets: [{
+          data: {{ category_values | tojson }},
+          backgroundColor: ["#92400e", "#d97706", "#059669", "#0284c7", "#e11d48", "#78716c"],
+        }],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { position: "bottom" },
+        },
+      },
+    });
+  }
+</script>
+{% endblock %}
